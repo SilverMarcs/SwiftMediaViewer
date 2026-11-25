@@ -54,6 +54,13 @@ SMVVideo(videoURL: "https://example.com/video.mp4")
 
 Tapping the video opens AVKit's player by default (`viewer: .native`).
 
+Captions follow the system's Subtitles & Captioning settings by default. To
+choose for every video instead, set the mode before videos load:
+
+```swift
+SMVCaptions.mode = .off   // or .on, or .automatic (the default)
+```
+
 ### Custom video viewer (iOS)
 
 An endless, vertically paging video viewer, presented as a full-screen cover
