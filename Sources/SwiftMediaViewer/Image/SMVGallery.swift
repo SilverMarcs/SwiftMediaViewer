@@ -26,11 +26,24 @@ import SwiftUI
 ///     }
 /// }
 /// ```
-public struct SMVGallery<Content: View>: View {
+///
+/// Pass `actions` to give the viewer controls for the image on screen. They
+/// stay hidden until the user taps the (unzoomed) image, then appear in the
+/// bottom toolbar alongside a close button; another tap hides them.
+///
+/// ```swift
+/// SMVGallery(images: urls) {
+///     grid
+/// } actions: { index in
+///     Button("Save", systemImage: "square.and.arrow.down") { save(index) }
+/// }
+/// ```
+public struct SMVGallery<Content: View, Actions: View>: View {
     let images: [URL]
     let targetSize: Int
     let showsPageIndicator: Bool
     let content: Content
+    let actions: (Int) -> Actions
 
     @Namespace private var galleryNamespace
     @State private var selectedIndex: Int?
@@ -40,11 +53,19 @@ public struct SMVGallery<Content: View>: View {
     ///   - targetSize: The decode size, in pixels, for the viewer's images.
     ///   - showsPageIndicator: Whether the fullscreen viewer shows page dots. Defaults to `true`.
     ///   - content: The inline layout. Wrap each image in an ``SMVGalleryItem``.
-    public init(images: [URL], targetSize: Int = 600, showsPageIndicator: Bool = true, @ViewBuilder content: () -> Content) {
+    ///   - actions: Toolbar buttons for the image at the given index, shown when the user taps the viewer.
+    public init(
+        images: [URL],
+        targetSize: Int = 600,
+        showsPageIndicator: Bool = true,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: @escaping (Int) -> Actions
+    ) {
         self.images = images
         self.targetSize = targetSize
         self.showsPageIndicator = showsPageIndicator
         self.content = content()
+        self.actions = actions
     }
 
     public var body: some View {
@@ -58,8 +79,20 @@ public struct SMVGallery<Content: View>: View {
                     startIndex: index,
                     targetSize: targetSize,
                     namespace: galleryNamespace,
-                    showsPageIndicator: showsPageIndicator
+                    showsPageIndicator: showsPageIndicator,
+                    actions: actions
                 )
             }
+    }
+}
+
+public extension SMVGallery where Actions == EmptyView {
+    /// - Parameters:
+    ///   - images: Every image the viewer pages through, in order.
+    ///   - targetSize: The decode size, in pixels, for the viewer's images.
+    ///   - showsPageIndicator: Whether the fullscreen viewer shows page dots. Defaults to `true`.
+    ///   - content: The inline layout. Wrap each image in an ``SMVGalleryItem``.
+    init(images: [URL], targetSize: Int = 600, showsPageIndicator: Bool = true, @ViewBuilder content: () -> Content) {
+        self.init(images: images, targetSize: targetSize, showsPageIndicator: showsPageIndicator, content: content) { _ in EmptyView() }
     }
 }

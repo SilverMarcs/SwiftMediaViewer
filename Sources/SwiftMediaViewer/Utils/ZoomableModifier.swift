@@ -13,12 +13,27 @@ import SwiftUI
 struct ZoomableModifier: ViewModifier {
     let minZoomScale: CGFloat
     let doubleTapZoomScale: CGFloat
+    /// A single tap on the unzoomed content. It waits for a double tap to fail.
+    var onTap: (() -> Void)?
 
     @State private var lastTransform: CGAffineTransform = .identity
     @State private var transform: CGAffineTransform = .identity
     @State private var contentSize: CGSize = .zero
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if let onTap {
+            gestures(content)
+                .gesture(doubleTapGesture.exclusively(before: TapGesture().onEnded {
+                    if transform.isIdentity { onTap() }
+                }))
+        } else {
+            gestures(content)
+                .gesture(doubleTapGesture)
+        }
+    }
+
+    private func gestures(_ content: Content) -> some View {
         content
             .background(alignment: .topLeading) {
                 GeometryReader { proxy in
@@ -31,7 +46,6 @@ struct ZoomableModifier: ViewModifier {
             .animatableTransformEffect(transform)
             .gesture(dragGesture, including: transform == .identity ? .none : .all)
             .gesture(magnificationGesture)
-            .gesture(doubleTapGesture)
     }
 
     // MARK: - Gestures
@@ -164,6 +178,13 @@ struct ZoomableModifier: ViewModifier {
 }
 
 // MARK: - Public API
+
+extension View {
+    /// Zoomable content that also reports single taps while unzoomed.
+    func zoomable(onTap: (() -> Void)?) -> some View {
+        modifier(ZoomableModifier(minZoomScale: 1, doubleTapZoomScale: 3, onTap: onTap))
+    }
+}
 
 public extension View {
     @ViewBuilder
