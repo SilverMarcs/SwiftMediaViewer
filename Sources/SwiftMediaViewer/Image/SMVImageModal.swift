@@ -4,13 +4,14 @@
 
 import SwiftUI
 
-public struct SMVImageModal<Actions: View>: View {
+public struct SMVImageModal<Actions: ToolbarContent>: View {
     let urls: [URL]
     let startIndex: Int
     let targetSize: Int
     let namespace: Namespace.ID
     let showsPageIndicator: Bool
-    let actions: (Int) -> Actions
+    /// Toolbar items for the image at an index; `nil` for a bare viewer with no chrome.
+    let actions: ((Int) -> Actions)?
 
     @State private var currentIndex: Int
     /// The close button and `actions`, toggled by tapping the unzoomed image.
@@ -18,15 +19,28 @@ public struct SMVImageModal<Actions: View>: View {
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameters:
-    ///   - showsPageIndicator: Whether the paged viewer shows page dots. Defaults to `true`.
-    ///   - actions: Bottom toolbar buttons for the image at the given index. Hidden until the user taps the image.
+    ///   - showsPageIndicator: Whether the paged viewer shows page dots. Defaults to `true`. A viewer with `actions` has no dots.
+    ///   - actions: Toolbar items for the image at the given index, placed where each item says
+    ///     (for example `.bottomBar`, with a `ToolbarSpacer` between groups). They sit beside a
+    ///     close button and stay hidden until the user taps the image.
     public init(
         urls: [URL],
         startIndex: Int = 0,
         targetSize: Int,
         namespace: Namespace.ID,
         showsPageIndicator: Bool = true,
-        @ViewBuilder actions: @escaping (Int) -> Actions
+        @ToolbarContentBuilder actions: @escaping (Int) -> Actions
+    ) {
+        self.init(urls: urls, startIndex: startIndex, targetSize: targetSize, namespace: namespace, showsPageIndicator: showsPageIndicator, optionalActions: actions)
+    }
+
+    init(
+        urls: [URL],
+        startIndex: Int,
+        targetSize: Int,
+        namespace: Namespace.ID,
+        showsPageIndicator: Bool,
+        optionalActions actions: ((Int) -> Actions)?
     ) {
         self.urls = urls
         self.startIndex = min(max(0, startIndex), max(0, urls.count - 1))
@@ -36,8 +50,6 @@ public struct SMVImageModal<Actions: View>: View {
         self.actions = actions
         self._currentIndex = State(initialValue: self.startIndex)
     }
-
-    private var hasActions: Bool { Actions.self != EmptyView.self }
 
     private var sourceID: URL {
         guard currentIndex < urls.count else { return urls.first ?? URL(string: "")! }
@@ -85,8 +97,8 @@ public struct SMVImageModal<Actions: View>: View {
                  }
          }
          #else
-         if hasActions {
-             chromed
+         if let actions {
+             chromed(actions)
                  .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
          } else {
              pager
@@ -97,17 +109,14 @@ public struct SMVImageModal<Actions: View>: View {
 
     #if !os(macOS) && !os(tvOS)
     /// The pager in a navigation stack, so the close button and `actions` are native toolbar items.
-    private var chromed: some View {
+    private func chromed(_ actions: @escaping (Int) -> Actions) -> some View {
         NavigationStack {
-            pager
+            scrollPager
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Close", systemImage: "xmark", role: .close) { dismiss() }
                     }
-                    ToolbarSpacer(.flexible, placement: .bottomBar)
-                    ToolbarItemGroup(placement: .bottomBar) {
-                        actions(currentIndex)
-                    }
+                    actions(currentIndex)
                 }
                 .toolbarVisibility(showsChrome ? .visible : .hidden, for: .navigationBar)
                 .toolbarVisibility(showsChrome ? .visible : .hidden, for: .bottomBar)
@@ -119,12 +128,35 @@ public struct SMVImageModal<Actions: View>: View {
             ForEach(Array(urls.enumerated()), id: \.offset) { index, s in
                 CachedAsyncImage(url: s, targetSize: targetSize)
                     .aspectRatio(contentMode: .fit)
-                    .zoomable(onTap: hasActions ? { toggleChrome() } : nil)
+                    .zoomable()
                     .tag(index)
             }
         }
         .ignoresSafeArea()
         .tabViewStyle(.page(indexDisplayMode: showsPageIndicator ? .automatic : .never))
+    }
+
+    /// A paging scroll view in place of the page-style `TabView`, which insets its pages by the
+    /// toolbars, so showing or hiding them moved the image. This one lays every page out against
+    /// the full screen.
+    private var scrollPager: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { index, s in
+                    CachedAsyncImage(url: s, targetSize: targetSize)
+                        .aspectRatio(contentMode: .fit)
+                        .zoomable(onTap: { toggleChrome() })
+                        .containerRelativeFrame([.horizontal, .vertical])
+                        .id(index)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: Binding(get: { currentIndex }, set: { if let index = $0 { currentIndex = index } }))
+        .scrollIndicators(.hidden)
+        .scrollEdgeEffectHidden()
+        .ignoresSafeArea()
     }
 
     private func toggleChrome() {
@@ -136,11 +168,12 @@ public struct SMVImageModal<Actions: View>: View {
     private func previousImage() { guard currentIndex > 0 else { return }; currentIndex -= 1 }
 }
 
-public extension SMVImageModal where Actions == EmptyView {
+/// The `Actions` type of a viewer without toolbar items.
+public typealias SMVNoActions = ToolbarItem<(), EmptyView>
+
+public extension SMVImageModal where Actions == SMVNoActions {
     /// - Parameter showsPageIndicator: Whether the paged viewer shows page dots. Defaults to `true`.
     init(urls: [URL], startIndex: Int = 0, targetSize: Int, namespace: Namespace.ID, showsPageIndicator: Bool = true) {
-        self.init(urls: urls, startIndex: startIndex, targetSize: targetSize, namespace: namespace, showsPageIndicator: showsPageIndicator) { _ in
-            EmptyView()
-        }
+        self.init(urls: urls, startIndex: startIndex, targetSize: targetSize, namespace: namespace, showsPageIndicator: showsPageIndicator, optionalActions: nil)
     }
 }

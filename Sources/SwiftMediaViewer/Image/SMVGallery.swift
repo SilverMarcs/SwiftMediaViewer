@@ -27,23 +27,26 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// Pass `actions` to give the viewer controls for the image on screen. They
-/// stay hidden until the user taps the (unzoomed) image, then appear in the
-/// bottom toolbar alongside a close button; another tap hides them.
+/// Pass `actions` to give the viewer toolbar items for the image on screen.
+/// They stay hidden until the user taps the (unzoomed) image, then appear
+/// alongside a close button; another tap hides them.
 ///
 /// ```swift
 /// SMVGallery(images: urls) {
 ///     grid
 /// } actions: { index in
-///     Button("Save", systemImage: "square.and.arrow.down") { save(index) }
+///     ToolbarSpacer(.flexible, placement: .bottomBar)
+///     ToolbarItem(placement: .bottomBar) {
+///         Button("Save", systemImage: "square.and.arrow.down") { save(index) }
+///     }
 /// }
 /// ```
-public struct SMVGallery<Content: View, Actions: View>: View {
+public struct SMVGallery<Content: View, Actions: ToolbarContent>: View {
     let images: [URL]
     let targetSize: Int
     let showsPageIndicator: Bool
     let content: Content
-    let actions: (Int) -> Actions
+    let actions: ((Int) -> Actions)?
 
     @Namespace private var galleryNamespace
     @State private var selectedIndex: Int?
@@ -51,20 +54,24 @@ public struct SMVGallery<Content: View, Actions: View>: View {
     /// - Parameters:
     ///   - images: Every image the viewer pages through, in order.
     ///   - targetSize: The decode size, in pixels, for the viewer's images.
-    ///   - showsPageIndicator: Whether the fullscreen viewer shows page dots. Defaults to `true`.
+    ///   - showsPageIndicator: Whether the fullscreen viewer shows page dots. Defaults to `true`. A viewer with `actions` has no dots.
     ///   - content: The inline layout. Wrap each image in an ``SMVGalleryItem``.
-    ///   - actions: Toolbar buttons for the image at the given index, shown when the user taps the viewer.
+    ///   - actions: Toolbar items for the image at the given index, shown when the user taps the viewer.
     public init(
         images: [URL],
         targetSize: Int = 600,
         showsPageIndicator: Bool = true,
         @ViewBuilder content: () -> Content,
-        @ViewBuilder actions: @escaping (Int) -> Actions
+        @ToolbarContentBuilder actions: @escaping (Int) -> Actions
     ) {
+        self.init(images: images, targetSize: targetSize, showsPageIndicator: showsPageIndicator, content: content(), optionalActions: actions)
+    }
+
+    init(images: [URL], targetSize: Int, showsPageIndicator: Bool, content: Content, optionalActions actions: ((Int) -> Actions)?) {
         self.images = images
         self.targetSize = targetSize
         self.showsPageIndicator = showsPageIndicator
-        self.content = content()
+        self.content = content
         self.actions = actions
     }
 
@@ -80,19 +87,19 @@ public struct SMVGallery<Content: View, Actions: View>: View {
                     targetSize: targetSize,
                     namespace: galleryNamespace,
                     showsPageIndicator: showsPageIndicator,
-                    actions: actions
+                    optionalActions: actions
                 )
             }
     }
 }
 
-public extension SMVGallery where Actions == EmptyView {
+public extension SMVGallery where Actions == SMVNoActions {
     /// - Parameters:
     ///   - images: Every image the viewer pages through, in order.
     ///   - targetSize: The decode size, in pixels, for the viewer's images.
     ///   - showsPageIndicator: Whether the fullscreen viewer shows page dots. Defaults to `true`.
     ///   - content: The inline layout. Wrap each image in an ``SMVGalleryItem``.
     init(images: [URL], targetSize: Int = 600, showsPageIndicator: Bool = true, @ViewBuilder content: () -> Content) {
-        self.init(images: images, targetSize: targetSize, showsPageIndicator: showsPageIndicator, content: content) { _ in EmptyView() }
+        self.init(images: images, targetSize: targetSize, showsPageIndicator: showsPageIndicator, content: content(), optionalActions: nil)
     }
 }
