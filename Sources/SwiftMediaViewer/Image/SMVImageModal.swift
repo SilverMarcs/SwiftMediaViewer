@@ -153,6 +153,8 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
             .scrollTargetLayout()
         }
         .scrollTargetBehavior(.paging)
+        // Lay out the initial page before SwiftUI begins tracking the visible ID.
+        .defaultScrollAnchor(UnitPoint(x: CGFloat(startIndex) / CGFloat(max(1, urls.count - 1)), y: 0.5), for: .initialOffset)
         .scrollPosition(id: Binding(get: { currentIndex }, set: { if let index = $0 { currentIndex = index } }))
         .scrollIndicators(.hidden)
         .scrollEdgeEffectHidden()
