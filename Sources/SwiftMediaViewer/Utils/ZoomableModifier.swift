@@ -15,6 +15,9 @@ struct ZoomableModifier: ViewModifier {
     let doubleTapZoomScale: CGFloat
     /// A single tap on the unzoomed content. It waits for a double tap to fail.
     var onTap: (() -> Void)?
+    /// Whether the content is zoomed in past its fitted size, reported as it changes, as `false`
+    /// when the content leaves the screen and again when it comes back.
+    var onZoomChange: ((Bool) -> Void)?
 
     @State private var lastTransform: CGAffineTransform = .identity
     @State private var transform: CGAffineTransform = .identity
@@ -46,6 +49,16 @@ struct ZoomableModifier: ViewModifier {
             .animatableTransformEffect(transform)
             .gesture(dragGesture, including: transform == .identity ? .none : .all)
             .gesture(magnificationGesture)
+            .onChange(of: isZoomedIn) { _, zoomedIn in onZoomChange?(zoomedIn) }
+            .onAppear { if isZoomedIn { onZoomChange?(true) } }
+            .onDisappear { if isZoomedIn { onZoomChange?(false) } }
+    }
+
+    /// Scaled up, or in a gesture that began scaled up. A pinch that starts zoomed in keeps
+    /// counting as zoomed until it ends, even once it shrinks below the fitted size, so it can't
+    /// turn into the zoom transition's dismissal halfway through.
+    private var isZoomedIn: Bool {
+        !lastTransform.isIdentity || transform.scaleX > 1
     }
 
     // MARK: - Gestures
@@ -180,9 +193,9 @@ struct ZoomableModifier: ViewModifier {
 // MARK: - Public API
 
 extension View {
-    /// Zoomable content that also reports single taps while unzoomed.
-    func zoomable(onTap: (() -> Void)?) -> some View {
-        modifier(ZoomableModifier(minZoomScale: 1, doubleTapZoomScale: 3, onTap: onTap))
+    /// Zoomable content that also reports single taps while unzoomed, and whether it is zoomed in.
+    func zoomable(onTap: (() -> Void)? = nil, onZoomChange: @escaping (Bool) -> Void) -> some View {
+        modifier(ZoomableModifier(minZoomScale: 1, doubleTapZoomScale: 3, onTap: onTap, onZoomChange: onZoomChange))
     }
 }
 

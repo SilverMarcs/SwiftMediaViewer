@@ -16,6 +16,9 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
     @State private var currentIndex: Int
     /// The close button and `actions`, toggled by tapping the unzoomed image.
     @State private var showsChrome = false
+    /// Pages zoomed in past their fitted size. While the current one is, pinches and drags move
+    /// the image instead of starting the zoom transition's interactive dismissal.
+    @State private var zoomedPages: Set<Int> = []
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameters:
@@ -97,13 +100,15 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
                  }
          }
          #else
-         if let actions {
-             chromed(actions)
-                 .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
-         } else {
-             pager
-                 .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+         Group {
+             if let actions {
+                 chromed(actions)
+             } else {
+                 pager
+             }
          }
+         .navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+         .interactiveDismissDisabled(zoomedPages.contains(currentIndex))
          #endif
      }
 
@@ -128,7 +133,7 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
             ForEach(Array(urls.enumerated()), id: \.offset) { index, s in
                 CachedAsyncImage(url: s, targetSize: targetSize)
                     .aspectRatio(contentMode: .fit)
-                    .zoomable()
+                    .zoomable(onZoomChange: { setZoomed($0, page: index) })
                     .tag(index)
             }
         }
@@ -145,7 +150,7 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
                 ForEach(Array(urls.enumerated()), id: \.offset) { index, s in
                     CachedAsyncImage(url: s, targetSize: targetSize)
                         .aspectRatio(contentMode: .fit)
-                        .zoomable(onTap: { toggleChrome() })
+                        .zoomable(onTap: { toggleChrome() }, onZoomChange: { setZoomed($0, page: index) })
                         .containerRelativeFrame([.horizontal, .vertical])
                         .id(index)
                 }
@@ -159,6 +164,14 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
         .scrollIndicators(.hidden)
         .scrollEdgeEffectHidden()
         .ignoresSafeArea()
+    }
+
+    private func setZoomed(_ zoomed: Bool, page: Int) {
+        if zoomed {
+            zoomedPages.insert(page)
+        } else {
+            zoomedPages.remove(page)
+        }
     }
 
     private func toggleChrome() {
