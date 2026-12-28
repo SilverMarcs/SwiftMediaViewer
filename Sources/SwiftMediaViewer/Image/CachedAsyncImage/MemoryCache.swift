@@ -12,7 +12,18 @@ public actor MemoryCache {
 
     /// `NSCache` is thread-safe, so views read it synchronously while they're
     /// created; see `image(for:atLeast:)`.
-    private nonisolated(unsafe) let cache = NSCache<NSString, PlatformImage>()
+    private nonisolated(unsafe) let cache = NSCache<NSString, Entry>()
+
+    /// A decoded image and the largest target size it can serve.
+    private final class Entry {
+        let image: PlatformImage
+        let servesUpTo: Int
+
+        init(image: PlatformImage, servesUpTo: Int) {
+            self.image = image
+            self.servesUpTo = servesUpTo
+        }
+    }
 
     init() {
         cache.totalCostLimit = 1024 * 1024 * 50
@@ -39,22 +50,26 @@ public actor MemoryCache {
     }
     #endif
 
-    func insert(_ image: PlatformImage, for url: URL) {
+    /// Caches `image`, decoded from `url` with `decodedFor` as its size limit.
+    /// `isFullSize` says the decode wasn't limited: the source itself is
+    /// smaller than `decodedFor`, so no larger version exists and the image
+    /// serves any target size. Without it, a source smaller than the target
+    /// was decoded again on every lookup.
+    func insert(_ image: PlatformImage, for url: URL, decodedFor targetSize: Int, isFullSize: Bool) {
+        let size = image.pixelMaxDimension
+        let servesUpTo = isFullSize && size < targetSize ? Int.max : size
         let key = cacheKey(for: url) as NSString
-        cache.setObject(image, forKey: key, cost: cost(for: image))
+        cache.setObject(Entry(image: image, servesUpTo: servesUpTo), forKey: key, cost: cost(for: image))
     }
 
-    func get(for url: URL) -> PlatformImage? {
-        cache.object(forKey: cacheKey(for: url) as NSString)
-    }
-
-    /// The cached image for `url` when its longer side is at least
-    /// `targetSize` pixels, without waiting on the actor. A view that already
-    /// has its image shows it in its first frame instead of a placeholder.
+    /// The cached image for `url` when it can serve `targetSize` pixels: its
+    /// longer side is at least that, or it is the source at full size. Reads
+    /// without waiting on the actor, so a view that already has its image
+    /// shows it in its first frame instead of a placeholder.
     nonisolated func image(for url: URL, atLeast targetSize: Int) -> PlatformImage? {
-        guard let image = cache.object(forKey: cacheKey(for: url) as NSString),
-              image.pixelMaxDimension >= targetSize else { return nil }
-        return image
+        guard let entry = cache.object(forKey: cacheKey(for: url) as NSString),
+              entry.servesUpTo >= targetSize else { return nil }
+        return entry.image
     }
 
     public func clearCache() {

@@ -10,20 +10,20 @@ import ImageIO
 
 class ImageLoader {
     static func loadAndGetImage(url: URL, targetSize: Int) async throws -> PlatformImage {
-        // Try memory cache first
-        if let cachedImage = await MemoryCache.shared.get(for: url) {
-            // Optional upgrade: re-decode if cached is smaller than requested.
-            if cachedImage.pixelMaxDimension >= targetSize {
-                return cachedImage
-            }
-            // else continue to decode a larger version and replace
+        // Memory cache first. A cached image that can't serve this size is decoded again and replaced.
+        if let cachedImage = MemoryCache.shared.image(for: url, atLeast: targetSize) {
+            return cachedImage
         }
 
         do {
             let image: PlatformImage?
+            // App sources get the target size and may answer with a smaller
+            // image, so only decodes of the original data count as full size.
+            var isOriginalData = true
 
             if let source = SMVImageSources.loader(for: url) {
                 // The app's own source, which may change, so it skips the disk cache.
+                isOriginalData = false
                 image = await loadImage(from: try await source(url, targetSize), maxPixelSize: targetSize)
             } else if let diskData = await DiskCache.shared.retrieve(for: url) {
                 // Disk cache: original data by URL (hashing internal to DiskCache)
@@ -36,7 +36,7 @@ class ImageLoader {
             }
 
             if let finalImage = image {
-                await MemoryCache.shared.insert(finalImage, for: url)
+                await MemoryCache.shared.insert(finalImage, for: url, decodedFor: targetSize, isFullSize: isOriginalData)
                 return finalImage
             }
             throw ImageError.loadFailed
