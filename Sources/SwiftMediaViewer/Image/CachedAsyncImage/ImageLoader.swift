@@ -29,9 +29,8 @@ class ImageLoader {
                 // Disk cache: original data by URL (hashing internal to DiskCache)
                 image = await loadImage(from: diskData, maxPixelSize: targetSize)
             } else {
-                // Download and persist
-                let (data, _) = try await URLSession.shared.data(from: url)
-                await DiskCache.shared.store(data, for: url)
+                // Download and persist, sharing a download of the same URL already under way
+                let data = try await ImageDownloads.shared.data(from: url)
                 image = await loadImage(from: data, maxPixelSize: targetSize)
             }
 
