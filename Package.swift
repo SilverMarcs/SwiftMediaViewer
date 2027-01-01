@@ -23,5 +23,9 @@ let package = Package(
         .target(
             name: "SwiftMediaViewer",
         ),
+        .testTarget(
+            name: "SwiftMediaViewerTests",
+            dependencies: ["SwiftMediaViewer"]
+        ),
     ]
 )

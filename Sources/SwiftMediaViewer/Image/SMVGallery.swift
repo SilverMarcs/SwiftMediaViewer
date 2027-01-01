@@ -7,12 +7,24 @@
 
 import SwiftUI
 
-/// A set of images that open in one fullscreen viewer, where the user swipes
-/// between them.
+/// Media that opens in one fullscreen viewer, where the user swipes between it.
 ///
-/// The gallery owns the viewer; the app owns the inline layout. Lay the
-/// images out however you like in `content`, and wrap each one in an
-/// ``SMVGalleryItem`` so tapping it opens the viewer on that image:
+/// The gallery owns the viewer; the app owns the inline layout. Put an
+/// ``SMVMediaTile`` wherever a photo, video or recording goes. The viewer pages
+/// through the photos and videos in the order they're laid out, and on iOS it
+/// zooms out of the one tapped and back into the one the user swiped to:
+///
+/// ```swift
+/// SMVGallery {
+///     SMVMediaTile(photo)
+///     Text(caption)
+///     SMVMediaTile(video)
+/// }
+/// ```
+///
+/// A lazy container's tiles count once they've been laid out. When the viewer
+/// should page through images that haven't, or your thumbnails aren't tiles,
+/// pass the images and wrap each thumbnail in an ``SMVGalleryItem``:
 ///
 /// ```swift
 /// SMVGallery(images: urls) {
@@ -42,7 +54,8 @@ import SwiftUI
 /// }
 /// ```
 public struct SMVGallery<Content: View, Actions: ToolbarContent>: View {
-    let images: [URL]
+    /// Nil pages through the media tiles in `content`.
+    let images: [URL]?
     let targetSize: Int
     let showsPageIndicator: Bool
     let content: Content
@@ -67,7 +80,7 @@ public struct SMVGallery<Content: View, Actions: ToolbarContent>: View {
         self.init(images: images, targetSize: targetSize, showsPageIndicator: showsPageIndicator, content: content(), optionalActions: actions)
     }
 
-    init(images: [URL], targetSize: Int, showsPageIndicator: Bool, content: Content, optionalActions actions: ((Int) -> Actions)?) {
+    init(images: [URL]?, targetSize: Int, showsPageIndicator: Bool, content: Content, optionalActions actions: ((Int) -> Actions)?) {
         self.images = images
         self.targetSize = targetSize
         self.showsPageIndicator = showsPageIndicator
@@ -76,6 +89,18 @@ public struct SMVGallery<Content: View, Actions: ToolbarContent>: View {
     }
 
     public var body: some View {
+        if let images {
+            indexed(images)
+        } else {
+            #if os(tvOS)
+            content
+            #else
+            TileGalleryHost(content: content)
+            #endif
+        }
+    }
+
+    private func indexed(_ images: [URL]) -> some View {
         content
             .environment(\.smvGalleryContext, SMVGalleryContext(images: images, namespace: galleryNamespace) { index in
                 selectedIndex = index
@@ -94,6 +119,13 @@ public struct SMVGallery<Content: View, Actions: ToolbarContent>: View {
 }
 
 public extension SMVGallery where Actions == SMVNoActions {
+    #if !os(tvOS)
+    /// - Parameter content: The inline layout, with an ``SMVMediaTile`` for each photo, video and recording.
+    init(@ViewBuilder content: () -> Content) {
+        self.init(images: nil, targetSize: 0, showsPageIndicator: false, content: content(), optionalActions: nil)
+    }
+    #endif
+
     /// - Parameters:
     ///   - images: Every image the viewer pages through, in order.
     ///   - targetSize: The decode size, in pixels, for the viewer's images.

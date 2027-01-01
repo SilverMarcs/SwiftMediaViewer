@@ -3,7 +3,7 @@
 //  SwiftMediaViewer
 //
 
-#if os(iOS)
+#if !os(tvOS)
 import Foundation
 
 /// Formats playback times for the scrubber, such as "0:12" or "1:02:03".

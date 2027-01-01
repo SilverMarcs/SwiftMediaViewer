@@ -3,7 +3,7 @@
 //  SwiftMediaViewer
 //
 
-#if os(iOS)
+#if !os(tvOS)
 /// The latest thing the person did to a page's playback, which decides
 /// whether the controls appear or go away.
 struct SMVVideoPlaybackActivity: Equatable {

@@ -3,7 +3,7 @@
 //  SwiftMediaViewer
 //
 
-#if os(iOS)
+#if !os(tvOS)
 import AVFoundation
 import Observation
 
@@ -66,8 +66,10 @@ final class SMVVideoPlayback {
     }
 
     /// Creates a playback that drives an existing player without owning it.
-    init(borrowing player: AVPlayer) {
+    /// - Parameter duration: The item's length in seconds, if it's already known.
+    init(borrowing player: AVPlayer, duration: Double = 0) {
         self.player = player
+        self.duration = duration
         ownsPlayer = false
         let time = player.currentTime()
         if time.isNumeric { currentTime = max(time.seconds, 0) }

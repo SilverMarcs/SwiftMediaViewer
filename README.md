@@ -1,6 +1,6 @@
 # SwiftMediaViewer
 
-A lightweight SwiftUI package for presenting remote images and videos with optional fullscreen, thumbnails and simple caching.
+A lightweight SwiftUI package for showing images, videos and audio, with a fullscreen viewer, thumbnails and simple caching.
 
 Requirements
 - Swift tools version: 6.2
@@ -45,6 +45,50 @@ Page dots are shown by default. Pass `showsPageIndicator: false` to `SMVGallery`
 to hide them while keeping swipe navigation. `SMVImageModal` accepts the same
 option for direct presentation. This option has no effect on macOS or tvOS,
 which use previous/next buttons instead of page dots.
+
+- Photos, videos and recordings in any mix: put an `SMVMediaTile` for each in an
+  `SMVGallery`, in any layout and order. Tapping one zooms into a viewer that
+  swipes through all the photos and videos, and zooms back to the one it's on.
+  Recordings play in place, and so does a lone video on the Mac. (iOS and macOS)
+
+```swift
+SMVGallery {
+    LazyVGrid(columns: [GridItem(), GridItem()]) {
+        ForEach(items, id: \.self) { item in
+            SMVMediaTile(SMVMedia(item.url, title: item.name))
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(.rect(cornerRadius: 8))
+        }
+    }
+}
+.smvPlaybackPositions(positions)        // optional: carry on where videos were left
+.onSMVViewerPresentation { isOpen in }  // optional
+```
+
+Only tiles on screen are in the gallery, so in a long lazy list, pages are those
+that are loaded. One thing plays at a time; `SMVPlayback.stop()` pauses it.
+
+- A recording on its own:
+
+```swift
+SMVAudio(SMVMedia(url, title: "Voice memo"))
+```
+
+- Files only your app can read, over its own connection: give them URLs in a
+  scheme of your own and register it once. Videos and recordings are read in
+  parts as they play, whatever their size:
+
+```swift
+SMVStreamSources.register(scheme: "my-files") { url in
+    SMVStream { offset, length in
+        let part = try await server.read(url.path, from: offset, count: length)
+        return SMVStream.Part(data: part.data, totalLength: part.fileSize, contentType: "public.mpeg-4")
+    }
+}
+```
+
+`SMVImageSources` does the same for images, and `SMVStream.copy(to:progress:)`
+saves the original.
 
 - Inline video view:
 

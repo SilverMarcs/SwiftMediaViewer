@@ -65,7 +65,7 @@ public struct CachedAsyncImage<Placeholder: View>: View {
                 loadedURL = url
                 return
             }
-            let loaded = try? await ImageLoader.loadAndGetImage(url: url, targetSize: targetSize)
+            let loaded = try? await ImageLoader.load(url: url, targetSize: targetSize).image
             image = loaded
             loadedURL = loaded == nil ? nil : url
         }

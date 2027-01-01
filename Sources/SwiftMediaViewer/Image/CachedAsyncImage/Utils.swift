@@ -31,6 +31,23 @@ extension Image {
 }
 
 extension PlatformImage {
+    convenience init(smvCGImage image: CGImage) {
+        #if os(macOS)
+        self.init(cgImage: image, size: .zero)
+        #else
+        self.init(cgImage: image, scale: 1, orientation: .up)
+        #endif
+    }
+
+    /// The pixels to draw.
+    var smvCGImage: CGImage? {
+        #if os(macOS)
+        cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        cgImage
+        #endif
+    }
+
     /// The longer side in pixels.
     var pixelMaxDimension: Int {
         #if os(macOS)

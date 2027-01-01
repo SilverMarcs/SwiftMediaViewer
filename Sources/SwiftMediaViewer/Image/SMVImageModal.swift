@@ -82,38 +82,7 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
                  .zoomable()
                  .id(currentURL)
                  .frame(maxWidth: .infinity, maxHeight: .infinity)
-                 .overlay {
-                     if urls.count > 1 {
-                         HStack {
-                             Button(action: previousImage) { Image(systemName: "chevron.left") }
-                                 #if os(tvOS)
-                                 .buttonStyle(.bordered)
-                                 #else
-                                 .controlSize(.extraLarge)
-                                 .buttonStyle(.glass)
-                                 .buttonBorderShape(.circle)
-                                 // Arrow keys page through the images in the sheet.
-                                 .keyboardShortcut(.leftArrow, modifiers: [])
-                                 #endif
-                                 .disabled(currentIndex == 0)
-                             
-                             Spacer()
-                             
-                             Button(action: nextImage) { Image(systemName: "chevron.right") }
-                                 #if os(tvOS)
-                                 .buttonStyle(.bordered)
-                                 #else
-                                 .controlSize(.extraLarge)
-                                 .buttonStyle(.glass)
-                                 .buttonBorderShape(.circle)
-                                 // Arrow keys page through the images in the sheet.
-                                 .keyboardShortcut(.rightArrow, modifiers: [])
-                                 #endif
-                                 .disabled(currentIndex == urls.count - 1)
-                         }
-                         .padding(.horizontal)
-                     }
-                 }
+                 .overlay { PagingButtons(index: $currentIndex, count: urls.count) }
          }
          #else
          Group {
@@ -160,27 +129,11 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
         .tabViewStyle(.page(indexDisplayMode: showsPageIndicator ? .automatic : .never))
     }
 
-    /// A paging scroll view in place of the page-style `TabView`, which insets its pages by the
-    /// toolbars, so showing or hiding them moved the image. This one lays every page out against
-    /// the full screen.
     private var scrollPager: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                    photo(url, at: index)
-                        .zoomable(onTap: { toggleChrome() }, onZoomChange: { setZoomed($0, page: index) })
-                        .containerRelativeFrame([.horizontal, .vertical])
-                        .id(index)
-                }
-            }
-            .scrollTargetLayout()
+        ScrollPager(count: urls.count, startIndex: startIndex, index: $currentIndex) { index in
+            photo(urls[index], at: index)
+                .zoomable(onTap: { toggleChrome() }, onZoomChange: { setZoomed($0, page: index) })
         }
-        .scrollTargetBehavior(.paging)
-        // Lay out the initial page before SwiftUI begins tracking the visible ID.
-        .defaultScrollAnchor(UnitPoint(x: CGFloat(startIndex) / CGFloat(max(1, urls.count - 1)), y: 0.5), for: .initialOffset)
-        .scrollPosition(id: Binding(get: { currentIndex }, set: { if let index = $0 { currentIndex = index } }))
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectHidden()
         .ignoresSafeArea()
     }
 
