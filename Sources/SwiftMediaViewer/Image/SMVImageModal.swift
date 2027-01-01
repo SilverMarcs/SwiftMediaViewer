@@ -149,6 +149,10 @@ public struct SMVImageModal<Actions: ToolbarContent>: View {
             ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
                 photo(url, at: index)
                     .zoomable(onZoomChange: { setZoomed($0, page: index) })
+                    // A page-style `TabView` insets its pages by the safe area even when it
+                    // ignores it itself, which shrank the image clear of the status bar and
+                    // home indicator.
+                    .ignoresSafeArea()
                     .tag(index)
             }
         }
