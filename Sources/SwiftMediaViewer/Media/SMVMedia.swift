@@ -2,12 +2,18 @@ import CoreGraphics
 import Foundation
 import UniformTypeIdentifiers
 
-/// A photo, video or recording: where it is, and what's known about it before
+/// A photo, video, recording or PDF: where it is, and what's known about it before
 /// it loads.
 public struct SMVMedia: Hashable, Sendable {
     public enum Kind: Hashable, Sendable {
-        case image, video, audio
+        case image, video, audio, pdf
+
+        public var isVisual: Bool { self == .image || self == .video }
     }
+
+    /// Optional facts about a PDF, available without downloading it.
+    public var pageCount: Int?
+    public var byteCount: Int64?
 
     /// The original. A URL in an app's own scheme loads through
     /// ``SMVImageSources`` and plays through ``SMVStreamSources``.
@@ -18,8 +24,7 @@ public struct SMVMedia: Hashable, Sendable {
     /// Its size in pixels, when known ahead, so it takes its place at once
     /// instead of moving what's around it once it loads.
     public var pixelSize: CGSize?
-    /// The picture a video shows until it plays. Without one, a frame of the
-    /// video is read.
+    /// A PDF's optional cover or a video's poster. Videos without a poster use a frame.
     public var posterURL: URL?
 
     /// - Parameter kind: Read from the URL's file extension when left out,
@@ -39,7 +44,9 @@ public extension SMVMedia.Kind {
     init(url: URL) {
         let pathExtension = url.scheme?.lowercased() == "data" ? "" : url.pathExtension.lowercased()
         let type = UTType(filenameExtension: pathExtension)
-        if type?.conforms(to: .audio) == true {
+        if type?.conforms(to: .pdf) == true {
+            self = .pdf
+        } else if type?.conforms(to: .audio) == true {
             self = .audio
         } else if type?.conforms(to: .movie) == true || pathExtension == "m3u8" {
             self = .video

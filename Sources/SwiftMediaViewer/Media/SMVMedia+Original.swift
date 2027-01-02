@@ -1,7 +1,7 @@
 import Foundation
 import UniformTypeIdentifiers
 
-/// The file a photo or video is, for an app it's dragged to.
+/// Original bytes for dragging a picture or video, or previewing a PDF.
 struct OriginalFile: Sendable {
     let name: String
     let contentType: UTType
@@ -11,11 +11,18 @@ struct OriginalFile: Sendable {
     init?(_ media: SMVMedia) {
         // A web image's name may hold an encoded slash.
         let name = media.url.smvFileName.replacing("/", with: "-")
-        guard !name.isEmpty, let type = UTType(filenameExtension: media.url.pathExtension),
-              type.conforms(to: .image) || type.conforms(to: .movie),
-              SMVStreamSources.source(for: media.url) != nil || ["http", "https", "file"].contains(media.url.scheme?.lowercased()) else { return nil }
-        self.name = name
-        contentType = type
+        guard SMVStreamSources.source(for: media.url) != nil || ["http", "https", "file"].contains(media.url.scheme?.lowercased()) else { return nil }
+        if media.kind == .pdf {
+            // Explicitly typed downloads can have an extensionless URL.
+            let base = name.isEmpty ? "Document" : name
+            self.name = base.lowercased().hasSuffix(".pdf") ? base : base + ".pdf"
+            contentType = .pdf
+        } else {
+            guard !name.isEmpty, let type = UTType(filenameExtension: media.url.pathExtension),
+                  type.conforms(to: .image) || type.conforms(to: .movie) else { return nil }
+            self.name = name
+            contentType = type
+        }
         self.media = media
     }
 
@@ -28,7 +35,10 @@ struct OriginalFile: Sendable {
         } else if media.url.isFileURL {
             try FileManager.default.copyItem(at: media.url, to: destination)
         } else {
-            let (download, _) = try await URLSession.shared.download(from: media.url)
+            let (download, response) = try await URLSession.shared.download(from: media.url)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
             try FileManager.default.moveItem(at: download, to: destination)
         }
     }

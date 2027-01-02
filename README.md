@@ -1,6 +1,6 @@
 # SwiftMediaViewer
 
-A lightweight SwiftUI package for showing images, videos and audio, with a fullscreen viewer, thumbnails and simple caching.
+A lightweight SwiftUI package for showing images, videos, audio and PDFs, with a fullscreen viewer, thumbnails and simple caching.
 
 Requirements
 - Swift tools version: 6.2
@@ -11,8 +11,12 @@ Installation
 - Package.swift example:
 
 ```swift
-.package(url: "https://github.com/SilverMarcs/SwiftMediaViewer.git", from: "1.0.0")
+.package(url: "https://github.com/SilverMarcs/SwiftMediaViewer.git", from: "1.1.0")
 ```
+
+PDFs
+
+Use `SMVMediaTile(SMVMedia(url))` for a PDF. Set `posterURL` to a small image of the first page and provide `pageCount` and `byteCount` when available. Opening the card downloads the document for Quick Look. Custom schemes can provide the cover through `SMVImageSources` and the original through `SMVStreamSources`.
 
 Quick examples
 - Import and use a single image:

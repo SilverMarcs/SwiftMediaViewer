@@ -10,7 +10,7 @@ public typealias SMVPlatformView = UIView
 public typealias SMVMenuElement = UIMenuElement
 #endif
 
-/// One photo, video or recording in a layout: ``SMVMediaTile`` for AppKit and UIKit.
+/// One photo, video, recording or PDF in a layout: ``SMVMediaTile`` for AppKit and UIKit.
 ///
 /// A photo or a video's poster fills the tile, cropped to its shape. Tapping it
 /// opens its gallery's viewer there. On the Mac, a video that has its gallery to
@@ -23,7 +23,8 @@ public final class SMVMediaTileView: SMVPlatformView {
         didSet {
             // A size that's now known changes nothing here.
             if hasContent, media?.url == oldValue?.url, media?.kind == oldValue?.kind,
-               media?.posterURL == oldValue?.posterURL, media?.title == oldValue?.title {
+               media?.posterURL == oldValue?.posterURL, media?.title == oldValue?.title,
+               media?.pageCount == oldValue?.pageCount, media?.byteCount == oldValue?.byteCount {
                 loadIfNeeded()
             } else {
                 mediaDidChange()
@@ -57,8 +58,10 @@ public final class SMVMediaTileView: SMVPlatformView {
             guard gallery !== oldValue else { return }
             oldValue?.remove(self)
             gallery?.add(self)
-            if let media, media.kind == .audio, let gallery, gallery.positions !== audioPositions {
-                show(.audio(audioView(for: media)))
+            if let media, media.kind == .pdf {
+                show(.embedded(documentView(for: media)))
+            } else if let media, media.kind == .audio, let gallery, gallery.positions !== audioPositions {
+                show(.embedded(audioView(for: media)))
             }
             updateAccessibility()
         }
@@ -77,7 +80,7 @@ public final class SMVMediaTileView: SMVPlatformView {
     public var onLoad: (@MainActor () -> Void)?
 
     private enum Content {
-        case loading, picture(SMVPicture), unavailable, audio(SMVPlatformView)
+        case loading, picture(SMVPicture), unavailable, embedded(SMVPlatformView)
     }
 
     private var content = Content.loading
@@ -161,7 +164,9 @@ public final class SMVMediaTileView: SMVPlatformView {
         #endif
         guard let media else { return show(.unavailable) }
         if media.kind == .audio {
-            show(.audio(audioView(for: media)))
+            show(.embedded(audioView(for: media)))
+        } else if media.kind == .pdf {
+            show(.embedded(documentView(for: media)))
         } else if let picture = SMVPictures.shared.cached(media, targetSize: targetSize) {
             show(.picture(picture))
         } else {
@@ -178,7 +183,7 @@ public final class SMVMediaTileView: SMVPlatformView {
             loading = nil
             return
         }
-        guard loading == nil, picture == nil, let media, media.kind != .audio, SMVPictures.shared.isWorthLoading(media) else { return }
+        guard loading == nil, picture == nil, let media, media.kind.isVisual, SMVPictures.shared.isWorthLoading(media) else { return }
         if case .unavailable = content { show(.loading) }
         loading = Task { [weak self, targetSize] in
             let picture = await SMVPictures.shared.load(media, targetSize: targetSize)
@@ -190,11 +195,11 @@ public final class SMVMediaTileView: SMVPlatformView {
     }
 
     private func show(_ content: Content) {
-        if case .audio(let view) = self.content { view.removeFromSuperview() }
+        if case .embedded(let view) = self.content { view.removeFromSuperview() }
         self.content = content
         var isUnavailable = false
         switch content {
-        case .audio(let view): addSubview(view)
+        case .embedded(let view): addSubview(view)
         case .unavailable: isUnavailable = true
         case .loading, .picture: break
         }
@@ -211,9 +216,9 @@ public final class SMVMediaTileView: SMVPlatformView {
         playBadge?.isHidden = !showsBadge
         #if !os(macOS)
         // The player has its own controls.
-        let isAudio = media?.kind == .audio
-        tap.isEnabled = !isAudio
-        drag?.isEnabled = !isAudio
+        let hasControls = media.map { !$0.kind.isVisual } ?? false
+        tap.isEnabled = !hasControls
+        drag?.isEnabled = !hasControls
         #endif
         updatePicture()
         updateAccessibility()
@@ -222,7 +227,14 @@ public final class SMVMediaTileView: SMVPlatformView {
 
     private func audioView(for media: SMVMedia) -> SMVPlatformView {
         audioPositions = gallery?.positions
-        let player = SMVAudio(media).smvPlaybackPositions(audioPositions)
+        return hosted(SMVAudio(media).smvPlaybackPositions(audioPositions))
+    }
+
+    private func documentView(for media: SMVMedia) -> SMVPlatformView {
+        hosted(SMVDocument(media).environment(\.smvTileGallery, gallery))
+    }
+
+    private func hosted(_ player: some View) -> SMVPlatformView {
         #if os(macOS)
         let view = NSHostingView(rootView: player)
         // The tile decides its size.
@@ -265,7 +277,7 @@ public final class SMVMediaTileView: SMVPlatformView {
     }
 
     private func layoutContent() {
-        if case .audio(let view) = content { view.frame = bounds }
+        if case .embedded(let view) = content { view.frame = bounds }
         if let playBadge {
             let side = min(max(min(bounds.width, bounds.height) * 0.22, 28), 64).rounded()
             playBadge.frame = CGRect(x: ((bounds.width - side) / 2).rounded(), y: ((bounds.height - side) / 2).rounded(), width: side, height: side)
@@ -284,13 +296,13 @@ public final class SMVMediaTileView: SMVPlatformView {
 
     private func updateAccessibility() {
         let title = media.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? label
-        let isPlayer = if case .audio = content { true } else { false }
+        let hasControls = if case .embedded = content { true } else { false }
         #if os(macOS)
-        setAccessibilityElement(!isPlayer)
+        setAccessibilityElement(!hasControls)
         setAccessibilityRole(canOpen ? .button : .image)
         setAccessibilityLabel(title)
         #else
-        isAccessibilityElement = !isPlayer
+        isAccessibilityElement = !hasControls
         accessibilityLabel = title
         accessibilityTraits = canOpen ? [.image, .button] : .image
         #endif
@@ -343,7 +355,7 @@ public final class SMVMediaTileView: SMVPlatformView {
             layer?.backgroundColor = nil
         } else {
             layer?.contents = nil
-            if case .audio = content { layer?.backgroundColor = nil }
+            if case .embedded = content { layer?.backgroundColor = nil }
             else { layer?.backgroundColor = fillColor.cgColor }
         }
     }
@@ -469,7 +481,7 @@ public final class SMVMediaTileView: SMVPlatformView {
     #else
     private func updatePicture() {
         layer.contents = picture?.cgImage
-        if case .audio = content { backgroundColor = nil }
+        if case .embedded = content { backgroundColor = nil }
         else { backgroundColor = picture == nil ? fillColor : nil }
     }
 

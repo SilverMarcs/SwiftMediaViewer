@@ -19,6 +19,13 @@ public struct SMVAudio: View {
         self.media = media
     }
 
+    private var elapsedTime: some View {
+        Text(SMVVideoTimeFormat.string(for: model.displayTime))
+            .font(MediaCardFont.detail.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
     public var body: some View {
         HStack(spacing: 12) {
             Button(action: model.togglePlayPause) {
@@ -36,20 +43,21 @@ public struct SMVAudio: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(media.title.isEmpty ? String(localized: "Audio") : media.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(MediaCardFont.title)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if model.isUnavailable {
                     Text("Unavailable")
-                        .font(.system(size: 11))
+                        .font(MediaCardFont.detail)
                         .foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 8) {
-                        AudioScrubber(model: model)
-                        Text(SMVVideoTimeFormat.string(for: model.displayTime))
-                            .font(.system(size: 11).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            AudioScrubber(model: model)
+                                .frame(minWidth: 58)
+                            elapsedTime.accessibilityHidden(true)
+                        }
+                        elapsedTime
                     }
                 }
             }

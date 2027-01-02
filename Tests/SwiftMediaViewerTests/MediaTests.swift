@@ -22,6 +22,7 @@ func png(width: Int, height: Int) -> Data {
 struct MediaTests {
     @Test func kindsComeFromFileExtensions() {
         #expect(SMVMedia(URL(string: "https://a.com/b.PNG?c=d.mp4")!).kind == .image)
+        #expect(SMVMedia(URL(string: "https://a.com/report.PDF")!).kind == .pdf)
         #expect(SMVMedia(URL(string: "https://a.com/clip.mp4")!).kind == .video)
         #expect(SMVMedia(URL(string: "https://a.com/live.m3u8")!).kind == .video)
         #expect(SMVMedia(URL(string: "app://host/memo.m4a")!).kind == .audio)
@@ -29,6 +30,46 @@ struct MediaTests {
         #expect(SMVMedia(URL(string: "data:image/png;base64,AA/b.mp4")!).kind == .image)
         #expect(SMVMedia(URL(string: "https://a.com/clip.mp4")!).title == "clip.mp4")
     }
+
+    #if !os(tvOS)
+    @Test func pdfReadsTheOriginalOnlyWhenOpenedAndRemovesItsCopy() async throws {
+        let data = NSMutableData()
+        var rect = CGRect(x: 0, y: 0, width: 200, height: 300)
+        let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &rect, nil)!
+        context.beginPDFPage(nil)
+        context.endPDFPage()
+        context.closePDF()
+        let bytes = data as Data
+        let scheme = "smv-pdf-test"
+        SMVStreamSources.register(scheme: scheme) { _ in
+            SMVStream { offset, length in
+                #expect(offset == 0 && length >= bytes.count)
+                return SMVStream.Part(data: bytes, totalLength: Int64(bytes.count), contentType: UTType.pdf.identifier)
+            }
+        }
+        let media = SMVMedia(URL(string: "\(scheme)://host/notes.pdf")!)
+        #expect(await SMVPictures.shared.load(media, targetSize: 200) == nil)
+        let file: URL
+        do {
+            let preview = try await PDFPreview.load(media)
+            file = preview.file
+            #expect(try Data(contentsOf: preview.file) == bytes)
+            let gallery = SMVTileGallery()
+            var events: [Bool] = []
+            gallery.onPresentationChange = { events.append($0) }
+            gallery.open(document: preview)
+            #expect(gallery.document?.file == file)
+            gallery.closeDocument()
+            gallery.closeDocument()
+            #expect(gallery.document == nil)
+            #expect(events == [true, false])
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let endpoint = SMVMedia(URL(string: "\(scheme)://host/download?id=5")!, kind: .pdf)
+        let download = try await PDFPreview.load(endpoint)
+        #expect(download.file.lastPathComponent == "download.pdf")
+    }
+    #endif
 
     @Test func picturesRememberTheirSizeAndFailures() async throws {
         let scheme = "smv-test-sizes"

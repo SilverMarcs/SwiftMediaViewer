@@ -62,7 +62,7 @@ public final class SMVPictures {
 
     /// The picture, if it's in memory at this size in pixels or larger.
     public func cached(_ media: SMVMedia, targetSize: Int) -> SMVPicture? {
-        guard media.kind != .audio,
+        guard media.kind.isVisual,
               let picture = MemoryCache.shared.loadedImage(for: media.pictureURL, atLeast: targetSize).flatMap(SMVPicture.init) else { return nil }
         // Another view of this package may have loaded it.
         pixelSizes[media.pictureURL] = picture.pixelSize
@@ -70,10 +70,10 @@ public final class SMVPictures {
     }
 
     /// Loads the picture, sharing one load between everyone asking for it.
-    /// Nil when it fails or is cancelled, and for a recording, which has none.
+    /// Nil when it fails or is cancelled, and for audio or PDFs.
     @discardableResult
     public func load(_ media: SMVMedia, targetSize: Int) async -> SMVPicture? {
-        guard media.kind != .audio else { return nil }
+        guard media.kind.isVisual else { return nil }
         if let cached = cached(media, targetSize: targetSize) { return cached }
         let url = media.pictureURL
         let loaded: LoadedImage? = if media.kind == .video, media.posterURL == nil {

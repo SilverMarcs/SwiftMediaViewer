@@ -1,4 +1,5 @@
 #if !os(tvOS)
+import QuickLook
 import SwiftUI
 
 /// The media tiles that open in one viewer, where the person swipes between
@@ -13,9 +14,10 @@ public final class SMVTileGallery {
     @ObservationIgnored private let tiles = NSHashTable<SMVMediaTileView>.weakObjects()
     /// The viewer that's open. On the Mac, ``TileGalleryHost`` shows it.
     fileprivate(set) var viewing: TileViewing?
+    private(set) var document: PDFPreview?
 
     @ObservationIgnored fileprivate(set) var positions: SMVPlaybackPositions?
-    @ObservationIgnored fileprivate var onPresentationChange: (@MainActor (Bool) -> Void)?
+    @ObservationIgnored var onPresentationChange: (@MainActor (Bool) -> Void)?
 
     func add(_ tile: SMVMediaTileView) { tiles.add(tile) }
     func remove(_ tile: SMVMediaTileView) { tiles.remove(tile) }
@@ -27,7 +29,7 @@ public final class SMVTileGallery {
         guard let window = tile.window else { return [] }
         let isRightToLeft = tile.isRightToLeft
         return tiles.allObjects
-            .filter { $0.window === window && !$0.isHidden && [.image, .video].contains($0.media?.kind) }
+            .filter { $0.window === window && !$0.isHidden && $0.media?.kind.isVisual == true }
             .map { tile -> (tile: SMVMediaTileView, place: CGRect) in
                 let container: SMVPlatformView = tile.galleryContainer ?? tile
                 return (tile, container.convert(container.bounds, to: nil))
@@ -53,8 +55,22 @@ public final class SMVTileGallery {
         pages(beside: tile) == [tile]
     }
 
+    // Keep Quick Look alive independently of the originating tile, which
+    // can be recycled as a reply streams or scrolls.
+    func open(document: PDFPreview) {
+        guard viewing == nil, self.document == nil else { return }
+        self.document = document
+        onPresentationChange?(true)
+    }
+
+    func closeDocument() {
+        guard document != nil else { return }
+        document = nil
+        onPresentationChange?(false)
+    }
+
     func open(from tile: SMVMediaTileView) {
-        guard viewing == nil else { return }
+        guard viewing == nil, document == nil else { return }
         let tiles = pages(beside: tile)
         guard let index = tiles.firstIndex(of: tile) else { return }
         let viewing = TileViewing(pages: tiles.compactMap { tile in
@@ -176,11 +192,16 @@ struct TileGalleryHost<Content: View>: View {
     var body: some View {
         // Read only when a tile is tapped or plays, so nothing observes them.
         let _ = update()
+        let documentURL = gallery.document?.file
         #if os(macOS)
         let viewing = gallery.viewing
         #endif
         content
             .environment(\.smvTileGallery, gallery)
+            .quickLookPreview(Binding(
+                get: { documentURL },
+                set: { if $0 == nil { gallery.closeDocument() } }
+            ))
             #if os(macOS)
             .sheet(item: Binding(get: { viewing }, set: { if $0 == nil { gallery.close() } })) { viewing in
                 sheet(for: viewing)

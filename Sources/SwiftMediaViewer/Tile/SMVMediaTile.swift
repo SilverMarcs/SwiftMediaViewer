@@ -1,6 +1,17 @@
 #if !os(tvOS)
 import SwiftUI
 
+/// Shared by the document card and inline audio player.
+enum MediaCardFont {
+    #if os(macOS)
+    static let title = Font.system(size: 14, weight: .medium)
+    static let detail = Font.system(size: 12)
+    #else
+    static let title = Font.system(size: 16, weight: .medium)
+    static let detail = Font.system(size: 13)
+    #endif
+}
+
 /// A photo, video or recording in your own layout. Tapping it opens the viewer
 /// of the ``SMVGallery`` it's in, which the person can swipe through to every
 /// other tile there, in the order they're laid out.
@@ -57,6 +68,9 @@ private struct TileRepresentable {
     func size(for proposal: ProposedViewSize) -> CGSize {
         if media.kind == .audio {
             return CGSize(width: min(proposal.width ?? SMVAudio.maxWidth, SMVAudio.maxWidth), height: SMVAudio.height)
+        }
+        if media.kind == .pdf {
+            return CGSize(width: min(proposal.width ?? SMVDocument.maxWidth, SMVDocument.maxWidth), height: SMVDocument.height)
         }
         let pixels: CGSize = if case .known(let size) = SMVPictures.shared.size(of: media) { size } else { CGSize(width: 16, height: 9) }
         switch (proposal.width.flatMap { $0.isFinite ? $0 : nil }, proposal.height.flatMap { $0.isFinite ? $0 : nil }) {
